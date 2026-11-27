@@ -1,0 +1,36 @@
+INTERIOR INSPECTOR - WINDOWS VERSION, BUILT BY GITHUB
+(the same setup as Terrain Inspector's exe, the one that passed Nexus's automatic check)
+
+ONE-TIME SETUP
+1. On github.com, create a NEW repository, for example "interior-inspector".
+   Keep it separate from the Terrain Inspector repository: each repository builds one program.
+2. Put these files in it, keeping the folders:
+     .github/workflows/build-windows-exe.yml
+     app/Program.cs
+     app/InteriorInspector.csproj
+     app/app.manifest
+     interior-inspector.html      <- the tool, replace it with each new version
+     VERSION.txt                  <- just the version number, e.g. 1.0
+     README.txt                   <- goes into the folder users get
+   On github.com, upload the "app" folder and the 4 files with "Add file > Upload files".
+   Create the build file by hand (the upload page can skip folders starting with a dot):
+   "Add file > Create new file", name it exactly  .github/workflows/build-windows-exe.yml
+   and paste the content of that file from this zip.
+3. Commit. About 3 minutes later:
+   Actions tab > latest "Build Windows exe" run > Artifacts (bottom of the page) > "Interior Inspector 1.0".
+
+UPLOADING TO NEXUS
+Upload that zip to Nexus AS IT IS. Don't unzip and re-pack it, don't add other files, and use ZIP (not RAR).
+
+EACH UPDATE
+Replace interior-inspector.html with the new one and change the number in VERSION.txt (and README.txt if it changed).
+Commit, wait for the green tick, download the new artifact, upload it to Nexus.
+
+WHY IT'S BUILT THIS WAY
+- The tool page is NOT packed inside the .exe: it is page\interior-inspector.html next to it, readable by Nexus's scanner.
+  An .exe that carries a file inside it and hands it out at run time looks like a self-extracting file (sent to review).
+- One plain folder: no installer, nothing extracted, no archive inside the archive.
+- Full version details (name, author, version, description) in the .exe's properties.
+- Declares it never needs admin rights and runs on Windows 10/11.
+- No internet code: if WebView2 is missing, it just says so.
+- The build stops itself if the .exe gets too big, if there is more than one .exe, an archive in the folder, or a missing file.
