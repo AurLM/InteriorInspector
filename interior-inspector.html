@@ -2528,6 +2528,16 @@ function lz4Frame(src, outLen) {
 /* ---------------- BSA (TES5 / SSE) ---------------- */
 const latin1 = new TextDecoder('latin1');
 const norm = p => p.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+/** A path written inside a mesh or plugin, as the game reads it: "Data\Textures\…", "C:\…\textures\…" or a bare "house\wall.dds"
+ *  all mean textures/house/wall.dds (many mod meshes keep the author's own folder in the path). */
+function underRoot(p, top) {
+  let k = norm(String(p || '')).replace(/\/{2,}/g, '/').replace(/^\.\//, '');
+  const i = k.indexOf(top + '/');
+  if (i > 0 && k[i - 1] === '/') k = k.slice(i);
+  else if (i !== 0) { k = k.replace(/^[a-z]:\//, '').replace(/^data\//, ''); if (!k.startsWith(top + '/')) k = top + '/' + k; }
+  return k;
+}
+const texPathKey = p => underRoot(p, 'textures'), meshPathKey = p => underRoot(p, 'meshes');
 class Archive {
   constructor(file, rank) { this.file = file; this.rank = rank; this.entries = null; this.name = file.name; }
   async index() {
@@ -2637,7 +2647,7 @@ class AssetStore {
   }
   /** Every texture path a mesh refers to (texture sets and shader blocks), in file order. */
   async meshTextures(model) {
-    let key = norm(model); if (!key.startsWith('meshes/')) key = 'meshes/' + key;
+    let key = meshPathKey(model);
     const u8 = await this.get(key); if (!u8) return null;
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), out = [];
     const txt = latin1.decode(u8), re = /\.dds/gi; let m;
@@ -2670,7 +2680,7 @@ class AssetStore {
   /** Average colour of a texture, reading only its small mip level when possible. Cached. */
   textureColor(path) {
     if (!path) return Promise.resolve(null);
-    let key = norm(path); if (!key.startsWith('textures/')) key = 'textures/' + key;
+    let key = texPathKey(path);
     if (!this.texCache) this.texCache = new Map();
     if (this.texCache.has(key)) return this.texCache.get(key);
     const pr = (async () => {
@@ -2692,7 +2702,7 @@ class AssetStore {
   /** Parsed mesh (shapes in model space + footprint + colour), cached. */
   mesh(model) {
     if (!model) return Promise.resolve(null);
-    let key = norm(model); if (!key.startsWith('meshes/')) key = 'meshes/' + key;
+    let key = meshPathKey(model);
     if (!this.meshCache) this.meshCache = new Map();
     if (this.meshCache.has(key)) return this.meshCache.get(key);
     const pr = (async () => {
@@ -2730,7 +2740,7 @@ class AssetStore {
   /** Texture ready for the GPU: mip levels no bigger than maxSize. Cached per maxSize. */
   textureData(path, maxSize) {
     if (!path) return Promise.resolve(null);
-    let key = norm(path); if (!key.startsWith('textures/')) key = 'textures/' + key;
+    let key = texPathKey(path);
     if (!this.texData) this.texData = new Map();
     const ck = key + '@' + maxSize;
     if (this.texData.has(ck)) return this.texData.get(ck);
@@ -2751,7 +2761,7 @@ class AssetStore {
         const bytes = full ? full.slice(start, end) : await this.getRange(key, start, end);   // a copy: don't keep the whole file alive
         full = null;
         if (!bytes || bytes.length < end - start) return null;
-        return { fmt: L.fmt, levels: lv.map(l => ({ w: l.w, h: l.h, data: bytes.subarray(l.off - start, l.off - start + l.size) })) };
+        return gpuLevels(L.fmt, lv.map(l => ({ w: l.w, h: l.h, data: bytes.subarray(l.off - start, l.off - start + l.size) })));
       } catch (e) { return null; } finally { free(); }
     })();
     this.texData.set(ck, pr);
@@ -2770,7 +2780,7 @@ function texDataFromBytes(full, maxSize) {
   const isBlock = L.fmt.startsWith('bc');
   const lv = L.levels.slice(first).filter(l => !isBlock || (l.w % 4 === 0 && l.h % 4 === 0) || l.w < 4 || l.h < 4);
   if (!lv.length || lv[lv.length - 1].off + lv[lv.length - 1].size > full.length) return null;
-  return { fmt: L.fmt, levels: lv.map(l => ({ w: l.w, h: l.h, data: full.subarray(l.off, l.off + l.size) })) };
+  return gpuLevels(L.fmt, lv.map(l => ({ w: l.w, h: l.h, data: full.subarray(l.off, l.off + l.size) })));
 }
 /* ---------------- NIF (Skyrim SE: 20.2.0.7, BS 100; LE BS 83 partially) ---------------- */
 const NODE_TYPES = new Set(['NiNode', 'BSFadeNode', 'BSLeafAnimNode', 'BSTreeNode', 'BSMultiBoundNode', 'BSOrderedNode', 'NiSwitchNode',
@@ -3132,6 +3142,44 @@ function gpuAverageBC7(data, w, h) {
   let r = 0, gg = 0, b = 0; for (let i = 0; i < w * h; i++) { r += px[i * 4]; gg += px[i * 4 + 1]; b += px[i * 4 + 2]; }
   return [r / (w * h), gg / (w * h), b / (w * h)];
 }
+
+/* ---------------- DDS pixel formats ---------------- */
+const DX10_FMT = { 70: 'bc1', 71: 'bc1', 72: 'bc1', 73: 'bc2', 74: 'bc2', 75: 'bc2', 76: 'bc3', 77: 'bc3', 78: 'bc3', 97: 'bc7', 98: 'bc7', 99: 'bc7',
+  27: 'rgba', 28: 'rgba', 29: 'rgba', 87: 'bgra', 90: 'bgra', 91: 'bgra', 88: 'bgrx', 92: 'bgrx', 93: 'bgrx', 85: 'b565', 61: 'l8', 65: 'l8' };
+const BPP = { rgba: 4, bgra: 4, bgrx: 4, rgbx: 4, bgr: 3, rgb: 3, b565: 2, la8: 2, l8: 1 };
+/** Old-style uncompressed DDS (no FourCC): 32-, 24-, 16- and 8-bit layouts that texture tools still write. */
+function rawFmt(dv, pfFlags) {
+  const bits = dv.getUint32(88, true), rm = dv.getUint32(92, true), am = dv.getUint32(104, true), alpha = !!(pfFlags & 1) && am;
+  if (pfFlags & 0x40) {
+    if (bits === 32) return rm === 0xff ? (alpha ? 'rgba' : 'rgbx') : (alpha ? 'bgra' : 'bgrx');
+    if (bits === 24) return rm === 0xff ? 'rgb' : 'bgr';
+    if (bits === 16 && rm === 0xf800) return 'b565';
+  }
+  if (pfFlags & 0x20000) { if (bits === 8) return 'l8'; if (bits === 16) return 'la8'; }
+  return null;
+}
+/** Any uncompressed layout -> plain RGBA bytes. */
+function toRGBA(fmt, d, w, h) {
+  if (fmt === 'rgba') return d;
+  const n = w * h, o = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const q = i * 4; let r, g, b, a = 255;
+    if (fmt === 'bgra' || fmt === 'bgrx') { const s = i * 4; b = d[s]; g = d[s + 1]; r = d[s + 2]; if (fmt === 'bgra') a = d[s + 3]; }
+    else if (fmt === 'rgbx') { const s = i * 4; r = d[s]; g = d[s + 1]; b = d[s + 2]; }
+    else if (fmt === 'bgr') { const s = i * 3; b = d[s]; g = d[s + 1]; r = d[s + 2]; }
+    else if (fmt === 'rgb') { const s = i * 3; r = d[s]; g = d[s + 1]; b = d[s + 2]; }
+    else if (fmt === 'b565') { const v = d[i * 2] | (d[i * 2 + 1] << 8); r = ((v >> 11) & 31) * 255 / 31; g = ((v >> 5) & 63) * 255 / 63; b = (v & 31) * 255 / 31; }
+    else if (fmt === 'la8') { r = g = b = d[i * 2]; a = d[i * 2 + 1]; }
+    else { r = g = b = d[i]; }
+    o[q] = r; o[q + 1] = g; o[q + 2] = b; o[q + 3] = a;
+  }
+  return o;
+}
+/** Levels for the GPU: every uncompressed layout becomes RGBA so the 3D view only meets rgba and BCn. */
+function gpuLevels(fmt, levels) {
+  if (fmt.startsWith('bc') || fmt === 'rgba' || fmt === 'bgra') return { fmt, levels };
+  return { fmt: 'rgba', levels: levels.map(l => ({ w: l.w, h: l.h, data: toRGBA(fmt, l.data, l.w, l.h) })) };
+}
 /** Where the small mip of a DDS lives, from its header. */
 function ddsPlan(u8) {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
@@ -3140,21 +3188,17 @@ function ddsPlan(u8) {
   const pfFlags = dv.getUint32(80, true), four = latin1.decode(u8.subarray(84, 88));
   let fmt = null, data = 128;
   if (pfFlags & 4) {
-    if (four === 'DXT1') fmt = 'bc1'; else if (four === 'DXT3') fmt = 'bc2'; else if (four === 'DXT5') fmt = 'bc3';
+    if (four === 'DXT1') fmt = 'bc1'; else if (four === 'DXT3' || four === 'DXT2') fmt = 'bc2'; else if (four === 'DXT5' || four === 'DXT4') fmt = 'bc3';
     else if (four === 'DX10') {
       const dx = dv.getUint32(128, true); data = 148;
-      if (dx === 71 || dx === 72) fmt = 'bc1'; else if (dx === 74 || dx === 75) fmt = 'bc2'; else if (dx === 77 || dx === 78) fmt = 'bc3';
-      else if (dx === 98 || dx === 99) fmt = 'bc7'; else if (dx === 28 || dx === 29) fmt = 'rgba'; else if (dx === 87 || dx === 91) fmt = 'bgra';
+      fmt = DX10_FMT[dx] || null;
     }
-  } else if (pfFlags & 0x40) {
-    const bits = dv.getUint32(88, true), rmask = dv.getUint32(92, true);
-    if (bits === 32) fmt = rmask === 0xff ? 'rgba' : 'bgra';
-  }
+  } else fmt = rawFmt(dv, pfFlags);
   if (!fmt) return (four === 'ATI2' || four === 'BC5U' || (four === 'DX10' && [82, 83, 84].includes(dv.getUint32(128, true)))) ? { fmt: 'normalmap' } : null;
   const blockBytes = fmt === 'bc1' ? 8 : 16, isBlock = fmt.startsWith('bc');
   // pick a small mip (≤ 16px, at least 4px when block-compressed)
   let off = data, w = width, h = height, lvl = 0;
-  const lvlSize = (w, h) => isBlock ? Math.max(1, (w + 3) >> 2) * Math.max(1, (h + 3) >> 2) * blockBytes : w * h * 4;
+  const lvlSize = (w, h) => isBlock ? Math.max(1, (w + 3) >> 2) * Math.max(1, (h + 3) >> 2) * blockBytes : w * h * BPP[fmt];
   while (lvl < mips - 1 && (w > 16 || h > 16)) {
     const nw = Math.max(1, w >> 1), nh = Math.max(1, h >> 1);
     if (isBlock && (nw < 4 || nh < 4)) break;
@@ -3173,6 +3217,7 @@ function ddsDecodeAvg(plan, u8) {
     if (w % 4 || h % 4) return null;
     return gpuAverageBC7(u8.slice(off, off + size), w, h);
   } else {
+    if (fmt !== 'rgba' && fmt !== 'bgra') { const px = toRGBA(fmt, u8, w, h); for (let i = 0; i < w * h; i++) { acc[0] += px[i * 4]; acc[1] += px[i * 4 + 1]; acc[2] += px[i * 4 + 2]; acc[3]++; } return acc[3] ? [acc[0] / acc[3], acc[1] / acc[3], acc[2] / acc[3]] : null; }
     for (let i = 0; i < w * h; i++) { const q = off + i * 4; if (fmt === 'rgba') { acc[0] += u8[q]; acc[1] += u8[q + 1]; acc[2] += u8[q + 2]; } else { acc[0] += u8[q + 2]; acc[1] += u8[q + 1]; acc[2] += u8[q]; } acc[3]++; }
   }
   return acc[3] ? [acc[0] / acc[3], acc[1] / acc[3], acc[2] / acc[3]] : null;
@@ -3221,16 +3266,15 @@ function ddsLayout(u8) {
   const pfFlags = dv.getUint32(80, true), four = latin1.decode(u8.subarray(84, 88));
   let fmt = null, data = 128;
   if (pfFlags & 4) {
-    if (four === 'DXT1') fmt = 'bc1'; else if (four === 'DXT3') fmt = 'bc2'; else if (four === 'DXT5') fmt = 'bc3';
+    if (four === 'DXT1') fmt = 'bc1'; else if (four === 'DXT3' || four === 'DXT2') fmt = 'bc2'; else if (four === 'DXT5' || four === 'DXT4') fmt = 'bc3';
     else if (four === 'DX10') { const dx = dv.getUint32(128, true); data = 148;
-      if (dx === 71 || dx === 72) fmt = 'bc1'; else if (dx === 74 || dx === 75) fmt = 'bc2'; else if (dx === 77 || dx === 78) fmt = 'bc3';
-      else if (dx === 98 || dx === 99) fmt = 'bc7'; else if (dx === 28 || dx === 29) fmt = 'rgba'; else if (dx === 87 || dx === 91) fmt = 'bgra'; }
-  } else if (pfFlags & 0x40) { const bits = dv.getUint32(88, true), rmask = dv.getUint32(92, true); if (bits === 32) fmt = rmask === 0xff ? 'rgba' : 'bgra'; }
+      fmt = DX10_FMT[dx] || null; }
+  } else fmt = rawFmt(dv, pfFlags);
   if (!fmt) return null;
   const isBlock = fmt.startsWith('bc'), bb = fmt === 'bc1' ? 8 : 16;
   const levels = []; let off = data, w = width, h = height;
   for (let i = 0; i < mips; i++) {
-    const size = isBlock ? Math.max(1, (w + 3) >> 2) * Math.max(1, (h + 3) >> 2) * bb : w * h * 4;
+    const size = isBlock ? Math.max(1, (w + 3) >> 2) * Math.max(1, (h + 3) >> 2) * bb : w * h * BPP[fmt];
     levels.push({ w, h, off, size }); off += size;
     if (w === 1 && h === 1) break;
     w = Math.max(1, w >> 1); h = Math.max(1, h >> 1);
@@ -3250,7 +3294,7 @@ function guessColor(path) {
 /** Does this average colour look like a tangent-space normal map (not a real colour texture)? */
 // a normal map averages to about (128,128,255); ice and glacier textures are blue too but much lighter in red/green
 function looksLikeNormalMap(c) { return !!c && c[2] > 210 && Math.abs(c[0] - 128) < 32 && Math.abs(c[1] - 128) < 32; }
-const api = { texDataFromBytes, looksLikeNormalMap, lz4Frame, Archive, AssetStore, parseNif, ddsAverage, ddsLayout, guessColor, normPath: norm, footprint, refMatrix };
+const api = { texPathKey, meshPathKey, ddsFormatName: u8 => { const L = ddsLayout(u8); return L ? L.fmt : null; }, texDataFromBytes, looksLikeNormalMap, lz4Frame, Archive, AssetStore, parseNif, ddsAverage, ddsLayout, guessColor, normPath: norm, footprint, refMatrix };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TSIAssets = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -5569,7 +5613,7 @@ function vmadSlots(d) {
 }
 
 /** Texture paths as one key: lower case, back slashes, with the textures\ folder. */
-function texKey(p) { if (!p) return ''; let k = p.toLowerCase().replace(/\//g, '\\').replace(/^\\+/, ''); if (!k.startsWith('textures\\')) k = 'textures\\' + k; return k; }
+function texKey(p) { if (!p) return ''; let k = p.toLowerCase().replace(/\//g, '\\').replace(/^\\+/, '').replace(/\\{2,}/g, '\\'); const i = k.indexOf('textures\\'); if (i > 0 && k[i - 1] === '\\') k = k.slice(i); else if (i !== 0) { k = k.replace(/^[a-z]:\\/, '').replace(/^data\\/, ''); if (!k.startsWith('textures\\')) k = 'textures\\' + k; } return k; }
 /** The 8 texture slots a shape really shows, after the object's own alternate textures (MODS). */
 function shapeTextures(ix, b, sh) {
   const m = b && b.mods && b.mods.find(x => x.name === sh.name) || null;
@@ -5578,7 +5622,7 @@ function shapeTextures(ix, b, sh) {
   const tx = (sh.texs || [sh.tex]).slice(0, 8); while (tx.length < 8) tx.push('');
   return { tex: tx.map(texKey), via: 0 };
 }
-function meshKey(model) { return 'meshes\\' + String(model).toLowerCase().replace(/\//g, '\\').replace(/^\\+/, '').replace(/^meshes\\/, ''); }
+function meshKey(model) { return 'meshes\\' + String(model).toLowerCase().replace(/\//g, '\\').replace(/^\\+/, '').replace(/^data\\/, '').replace(/^meshes\\/, ''); }
 /** Which copy of a model this interior should use.
  *  ex {src}: the user's pick. mn {src, fallback}: the interior's main mod — its own copy when it has one; otherwise the copy whose
  *  textures the main mod covers best (then the original game's, when that's the fallback), the one that wins today on a tie.
@@ -7824,6 +7868,20 @@ function bindEditor(box, key, g) {
   const r = q('#txReset'); if (r) r.onclick = () => setTexChoice(key, g.tex, null);
 }
 
+/** Why a texture can't be shown in the 3D view (null when it can): missing, or a file format the browser can't draw. */
+let BPTC_OK;
+async function texProblem(tex, pv) {
+  if (!pv.length) return `Not found in any archive or mod folder you gave. The game shows this piece purple or blank too, unless the file is in a mod or BSA the tool wasn't given (pick the whole modlist or Data folder).`;
+  try {
+    const head = await S.assets.getRange(TSIAssets.texPathKey(tex), 0, 148), f = head && TSIAssets.ddsFormatName(head);
+    if (!head || !f) return `Found (${esc(pv[0].label)}), but saved in a texture format the 3D view can't read yet, so it's drawn plain. The game itself can still show it.`;
+    if (f === 'bc7') {
+      if (BPTC_OK === undefined) { try { const g = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl'); BPTC_OK = !!(g && g.getExtension('EXT_texture_compression_bptc')); } catch (e) { BPTC_OK = false; } }
+      if (!BPTC_OK) return `Found (${esc(pv[0].label)}), saved as BC7, which this browser's graphics can't draw, so it's shown plain. Chrome or Edge on Windows can show it.`;
+    }
+  } catch (e) {}
+  return null;
+}
 /* clicking an object: its model and textures, where each comes from, every other version, preview and choose */
 async function fillLooks(box, it) {
   const el = box.querySelector('.looks'); if (!el || !hasAssets() || !it.b || !it.b.model || !S.view) { if (el) el.remove(); return; }
@@ -7837,7 +7895,8 @@ async function fillLooks(box, it) {
   const seen = new Set(), rows = [];
   for (const sh of m.shapes) {
     const st = IIP.shapeTextures(ix, b, sh), tex = st.tex[0]; if (!tex || seen.has(tex)) continue; seen.add(tex);
-    rows.push({ tex, via: st.via, pv: await providersOf(tex), ch: await chosenFor(key, tex) });
+    const pv = await providersOf(tex);
+    rows.push({ tex, via: st.via, pv, ch: await chosenFor(key, tex), why: await texProblem(tex, pv) });
   }
   if (!box.contains(el)) return;
   html += rows.map((r, i) => {
@@ -7846,7 +7905,7 @@ async function fillLooks(box, it) {
     return `<div class="lk-row"><span class="swb" data-tsw="${esc(r.tex)}"></span><div style="flex:1;min-width:0"><b>${esc(tshort(r.tex))}</b> <span class="muted">${esc(tdir(r.tex))}</span>${via}
       <div class="chips">${r.pv.map((x, k) => `<button class="small chip-src${using === x.label && !(r.ch && r.ch.path) ? ' on' : ''}" data-lsrc="${i}" data-lab="${esc(x.label)}" title="${esc(x.kind)}${k === 0 ? ' — the copy the game uses today' : ''}">${k === 0 ? '★ ' : ''}${esc(x.label)}</button>`).join('')}
       <button class="small" data-lother="${i}">Other texture…</button>${ex || r.ch ? `<span class="muted" style="font-size:11.5px">${r.ch ? (r.ch.path ? '→ ' + esc(tshort(r.ch.path)) : 'showing: ' + esc(r.ch.why)) : ''}</span>` : ''}</div>
-      <div class="lk-ed" data-led="${i}"></div></div></div>`;
+      ${r.why ? `<div class="bad" style="font-size:11.5px">${r.why}</div>` : ''}<div class="lk-ed" data-led="${i}"></div></div></div>`;
   }).join('') + `<div class="muted" style="font-size:11.5px;margin-top:4px">A choice applies to every piece with that texture in this interior and is previewed in 3D. ★ = used today. Then "Create the patch" in the side panel.</div>`;
   el.innerHTML = html;
   el.querySelectorAll('[data-tsw]').forEach(async s => { try { const c = await S.assets.textureColor(s.dataset.tsw); if (c) s.style.background = `rgb(${c.map(Math.round).join(',')})`; } catch (e) {} });

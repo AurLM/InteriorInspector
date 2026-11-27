@@ -269,6 +269,11 @@ WHAT YOU SEE
  - 3D view: the interior with its real meshes and textures (when your
    archives / mod folders were picked), the navmesh on top, a ceiling cut
    to look inside from above, and "Colour by plugin".
+
+ - A piece drawn plain (no texture)? Click it in 3D: under each texture the
+   panel says why, e.g. the file isn't in anything you gave the tool (pick
+   the whole modlist or Data folder, not just one mod), or it's saved as
+   BC7 and your browser can't draw that (Chrome or Edge on Windows can).
  - "coc" console command for each interior, and a CSV export.
 
 HONEST LIMITS
