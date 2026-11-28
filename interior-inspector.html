@@ -4884,7 +4884,8 @@ function createInteriorView3D(host, deps) {
     gl.activeTexture(gl.TEXTURE0); gl.uniform1i(MESH.u.uTex, 0); gl.uniform1i(MESH.u.uNrm, 1);
     const LK = st.look && LOOKS[st.look] ? LOOKS[st.look] : LOOKS.game, FG = st.fog;
     gl.uniform1f(MESH.u.uLook, st.look && !pick ? 1 : 0);
-    gl.uniform1f(MESH.u.uExpo, (LK.expo || 1.35) * ((st.cmp && list === st.cmp.batches ? st.cmp.autoExpo : st.autoExpo) || 1));   // each side of a comparison has its own exposure gl.uniform1f(MESH.u.uContrast, LK.contrast); gl.uniform1f(MESH.u.uSat, LK.sat); gl.uniform1f(MESH.u.uVig, LK.vig);
+    gl.uniform1f(MESH.u.uExpo, (LK.expo || 1.35) * ((st.cmp && list === st.cmp.batches ? st.cmp.autoExpo : st.autoExpo) || 1));   // each side of a comparison has its own exposure
+    gl.uniform1f(MESH.u.uContrast, LK.contrast); gl.uniform1f(MESH.u.uSat, LK.sat); gl.uniform1f(MESH.u.uVig, LK.vig);
     gl.uniform3f(MESH.u.uWarm, LK.warm[0], LK.warm[1], LK.warm[2]); gl.uniform1f(MESH.u.uSpec, LK.spec); gl.uniform1f(MESH.u.uAmb, LK.amb);
     gl.uniform3f(MESH.u.uEye, st.eye[0], st.eye[1], st.eye[2]); if (MESH.u.uTgt) gl.uniform3f(MESH.u.uTgt, st.cam.t[0], st.cam.t[1], st.cam.t[2]); gl.uniform2f(MESH.u.uRes, cv.width || 1, cv.height || 1);
     gl.uniform3f(MESH.u.uFogCol, FG.col[0], FG.col[1], FG.col[2]); gl.uniform1f(MESH.u.uFogNear, FG.near); gl.uniform1f(MESH.u.uFogFar, FG.far); gl.uniform1f(MESH.u.uFogMax, FG.max * (LK.fogK == null ? 1 : LK.fogK));
