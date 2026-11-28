@@ -4412,7 +4412,7 @@ varying vec3 vNor; varying vec2 vUv; varying float vShade; varying vec3 vTint; v
 uniform sampler2D uTex; uniform float uHasTex; uniform vec3 uRgb; uniform float uAlpha; uniform float uTint; uniform float uCut; uniform float uPick; uniform vec3 uSun; uniform float uBox;
 uniform float uLook; uniform sampler2D uNrm; uniform float uHasNrm; uniform vec3 uEye; uniform vec2 uRes;
 uniform float uExpo; uniform float uContrast; uniform float uSat; uniform float uVig; uniform vec3 uWarm; uniform float uSpec; uniform float uAmb;
-uniform vec3 uFogCol; uniform float uFogNear; uniform float uFogFar; uniform float uFogMax;
+uniform vec3 uTgt; uniform vec3 uFogCol; uniform float uFogNear; uniform float uFogFar; uniform float uFogMax;
 uniform float uFx; uniform float uAdd; uniform vec3 uEmis; uniform vec4 uFall; uniform float uFxGain;
 uniform float uSpecPow; uniform float uFres; uniform float uTone; uniform float uSplit; uniform float uBloom;
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
@@ -4457,8 +4457,10 @@ void main(){
   float fr = uFres * pow(1.0 - max(dot(np, V), 0.0), 5.0);
   float sp = (pow(max(dot(np, H), 0.0), uSpecPow) * (uSpecPow + 8.0) / 64.0 * specMask * uSpec + fr * specMask) * k;
   vec3 c = t.rgb * lit + vLit * sp;
-  float dist = min(length(uEye - vPos), 2200.0);   // fog as seen from inside a room: an overview from far away isn't drowned in it
-  c = mix(c, uFogCol, clamp((dist - uFogNear) / max(uFogFar - uFogNear, 1.0), 0.0, 1.0) * uFogMax);
+  // fog as if standing at the point you orbit around: an overview from far away isn't drowned in it, and fog never hides
+  // the shapes entirely (houses with dense fog look right in game from the inside, but would be one flat grey block from above)
+  float dist = min(min(length(uEye - vPos), length(uTgt - vPos) + 250.0), 2200.0);
+  c = mix(c, uFogCol, clamp((dist - uFogNear) / max(uFogFar - uFogNear, 1.0), 0.0, 1.0) * min(uFogMax, 0.6));
   c *= uExpo;
   c += uBloom * max(c - 0.8, 0.0) * vec3(1.0, 0.85, 0.65);   // glow around the brightest spots (ENB / CS bloom)
   c = uTone > 0.5 ? c * 1.2 / (1.0 + c) : aces(c);             // vanilla: the plain HDR curve; others: filmic
@@ -4884,7 +4886,7 @@ function createInteriorView3D(host, deps) {
     gl.uniform1f(MESH.u.uLook, st.look && !pick ? 1 : 0);
     gl.uniform1f(MESH.u.uExpo, (LK.expo || 1.35) * ((st.cmp && list === st.cmp.batches ? st.cmp.autoExpo : st.autoExpo) || 1));   // each side of a comparison has its own exposure gl.uniform1f(MESH.u.uContrast, LK.contrast); gl.uniform1f(MESH.u.uSat, LK.sat); gl.uniform1f(MESH.u.uVig, LK.vig);
     gl.uniform3f(MESH.u.uWarm, LK.warm[0], LK.warm[1], LK.warm[2]); gl.uniform1f(MESH.u.uSpec, LK.spec); gl.uniform1f(MESH.u.uAmb, LK.amb);
-    gl.uniform3f(MESH.u.uEye, st.eye[0], st.eye[1], st.eye[2]); gl.uniform2f(MESH.u.uRes, cv.width || 1, cv.height || 1);
+    gl.uniform3f(MESH.u.uEye, st.eye[0], st.eye[1], st.eye[2]); if (MESH.u.uTgt) gl.uniform3f(MESH.u.uTgt, st.cam.t[0], st.cam.t[1], st.cam.t[2]); gl.uniform2f(MESH.u.uRes, cv.width || 1, cv.height || 1);
     gl.uniform3f(MESH.u.uFogCol, FG.col[0], FG.col[1], FG.col[2]); gl.uniform1f(MESH.u.uFogNear, FG.near); gl.uniform1f(MESH.u.uFogFar, FG.far); gl.uniform1f(MESH.u.uFogMax, FG.max * (LK.fogK == null ? 1 : LK.fogK));
     gl.uniform1f(MESH.u.uFx, fxPass ? 1 : 0); gl.uniform1f(MESH.u.uFxGain, LK.rays || 1);
     gl.uniform1f(MESH.u.uSpecPow, LK.specPow || 48); gl.uniform1f(MESH.u.uFres, LK.fres || 0); gl.uniform1f(MESH.u.uTone, LK.tone || 0); gl.uniform1f(MESH.u.uSplit, LK.split || 0); gl.uniform1f(MESH.u.uBloom, LK.bloom || 0);
@@ -7325,7 +7327,7 @@ async function cellLighting(key, van, world) {
   const rx = i32(R, 20) * Math.PI / 180, rz = i32(R, 24) * Math.PI / 180;
   const dv = [Math.cos(rx) * Math.sin(rz), Math.cos(rx) * Math.cos(rz), Math.sin(rx)];
   const dir = { c: rgb01(D, 4), v: dv, i: isFinite(dirFade) ? Math.max(0, Math.min(3, dirFade)) : 1 };
-  const fn = f32(pick(3) || F, 12), ff = f32(pick(4) || F, 16), fm = (X && X.length >= 80) ? f32(X, 76) : 1;
+  const fn = f32(pick(3) || F, 12), ff = f32(pick(4) || F, 16), FM = pick(2), fm = FM && FM.length >= 80 ? f32(FM, 76) : (X && X.length >= 80 ? f32(X, 76) : 1);
   const fog = { col: rgb01(F, 8), near: isFinite(fn) ? Math.max(0, fn) : 1e9, far: isFinite(ff) && ff > fn ? ff : 1e9, max: isFinite(fm) ? Math.max(0, Math.min(1, fm)) : 1 };
   if (fog.far > 50000) fog.max = 0;
   return { amb, cube, dir, fog };
