@@ -91,6 +91,12 @@ itself doesn't do.
    W A S D to move across the floor.
  - Wheel: zoom toward whatever is under the mouse (wall, object, floor), as
    close as you like.
+ - Freecam: the camera button at the bottom right (or F) lets you fly
+   through the interior. Drag to look around, W A S D to fly where you
+   look, Space / Q up and down, Shift faster, wheel forward or back. Speed
+   has its own slider (or Page Up / Page Down), so the wheel never changes
+   it. Press the camera button again to go back to the orbit camera. The
+   tool remembers which one you used last.
  - C or the target button: back above the whole interior. Opening another
    interior or clicking a finding places you in front of it.
  - H or the eye button hides everything over the picture (panels, markers,
@@ -258,6 +264,9 @@ PATCHES: ONE BUTTON FOR EVERYTHING
 WHAT YOU SEE
  - Problems: everything found, red / orange / yellow, filter by type,
    plugin or text.
+   "🛠 Fix all" puts the recommended (★) fix of every navmesh problem in the
+   patch basket in one click; press "✕ Untick all" to take them back out.
+   Problems that need your judgment are left for you to choose.
  - Interiors: every interior your mods touch, which mods touch it, and its
    findings. Search by name or editor ID.
  - Plugins: each plugin, how many interiors it changes, its findings.

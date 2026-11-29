@@ -284,6 +284,7 @@ details.paste{margin-top:10px}details.paste summary{cursor:pointer;color:var(--d
 .offbox{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0;padding:6px 0;border-top:1px solid var(--line)}
 .pvres{margin-top:5px;font-size:12px;padding:5px 7px;border-radius:5px;background:#1b1e24}.pvres.ok{color:#7fd88a}.pvres.bad{color:#ff8a7a}
 .fixbox{margin:8px 0 4px;padding:7px 9px;border:1px solid var(--accent);border-radius:7px;font-size:12.5px;background:#221d12}
+.fixall{margin:6px 0 8px;padding:7px 9px;border:1px solid var(--accent);border-radius:7px;font-size:12.5px;background:#221d12;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #basketPanel{position:fixed;top:54px;right:14px;width:min(520px,92vw);max-height:75vh;overflow:auto;z-index:50;background:#1b1e24;border:1px solid var(--line);border-radius:9px;padding:12px 14px;box-shadow:0 10px 30px #0008;font-size:13px}
 #basketBtn.primary b{color:inherit}
 .mainbox{border:1px solid var(--line);border-radius:7px;padding:8px 9px;margin:6px 0;font-size:12.5px;background:#1b1e24}.mainbox select{max-width:100%}
@@ -4527,7 +4528,7 @@ function createInteriorView3D(host, deps) {
     <div class="i3-flyhint" style="display:none"></div>
     <label class="i3-speed" style="display:none" title="Flying speed (also Page Up / Page Down)">🏃 <input type="range" class="i3-spd" min="0" max="100" value="38"> <span class="i3-spdv">14</span></label>
     <div class="i3-corner">
-      <button class="i3-fly" style="display:none" title="Freecam (F): drag to look around, W A S D to move, Space / Q to go up and down, Shift to go faster, wheel to change speed">🎥</button>
+      <button class="i3-fly" title="Freecam (F): fly through the interior. Drag to look around, W A S D to move, Space / Q up and down, Shift faster, wheel to go forward or back. Press again to go back to the orbit camera.">🎥</button>
       <button class="i3-center" title="Back to the whole interior (C)">⌖</button>
       <button class="i3-clean" title="Hide everything over the picture (H)">👁</button>
       <button class="i3-full" title="Full screen">⛶</button>
@@ -4537,7 +4538,7 @@ function createInteriorView3D(host, deps) {
     <div class="i3-split" style="display:none"><div class="i3-splitl"></div><div class="i3-splitr"></div><div class="i3-splith" title="Drag to move the line">⇆</div></div>
     <div class="i3-find" style="display:none"></div>
     <div class="i3-legend"></div>
-    <div class="i3-help">Drag: turn · Right-drag or Shift+drag: slide · Wheel: zoom toward the mouse · W A S D: move · Click an object: what it is and who changed it · C: back to the whole interior · H: hide everything · ⛶ full screen</div>
+    <div class="i3-help"></div>
     <div class="i3-info" style="display:none"></div>
     <div class="v3-welcome" style="display:none"><div class="w-box">
       <span class="w-x" title="Close">✕</span>
@@ -4986,7 +4987,7 @@ function createInteriorView3D(host, deps) {
       c.t[0] += mx * sp; c.t[1] += my * sp; c.t[2] += mz * sp;
       if (mx || my || mz) st.dirty = true;
     } else if (st.keys.size) {
-      const c = st.cam, sp = c.d * 0.02 + 6, fx = -Math.cos(c.yaw), fy = -Math.sin(c.yaw), rx = -fy, ry = fx;
+      const c = st.cam, sp = c.d * 0.02 + 6, fx = -Math.cos(c.yaw), fy = -Math.sin(c.yaw), rx = fy, ry = -fx;   // right = forward × up (z up)
       if (st.keys.has('w')) { c.t[0] += fx * sp; c.t[1] += fy * sp; } if (st.keys.has('s')) { c.t[0] -= fx * sp; c.t[1] -= fy * sp; }
       if (st.keys.has('a')) { c.t[0] -= rx * sp; c.t[1] -= ry * sp; } if (st.keys.has('d')) { c.t[0] += rx * sp; c.t[1] += ry * sp; }
       if (st.keys.has('e')) c.t[2] += sp; if (st.keys.has('q')) c.t[2] -= sp;
@@ -5030,7 +5031,7 @@ function createInteriorView3D(host, deps) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
     drag.x = e.clientX; drag.y = e.clientY;
     const c = st.cam;
-    if (drag.b === 'rot') { c.yaw -= dx * (st.fly ? 0.004 : 0.006); c.pitch = Math.max(st.fly ? -1.5 : -0.35, Math.min(1.53, c.pitch + dy * (st.fly ? 0.004 : 0.005))); }
+    if (drag.b === 'rot') { const e0 = st.fly ? camEye(c) : null; c.yaw -= dx * (st.fly ? 0.004 : 0.006); c.pitch = Math.max(st.fly ? -1.5 : -0.35, Math.min(st.fly ? 1.5 : 1.53, c.pitch + dy * (st.fly ? 0.004 : 0.005))); if (e0) aimFrom(e0); }
     else if (st.fly) { const k = st.flySp * 0.12, rx = Math.sin(c.yaw), ry = -Math.cos(c.yaw); c.t[0] += (rx * dx) * k; c.t[1] += (ry * dx) * k; c.t[2] += dy * k; }
     else { const k = c.d / 900, fx = -Math.cos(c.yaw), fy = -Math.sin(c.yaw), rx = fy, ry = -fx; c.t[0] += (-rx * dx + fx * dy) * k; c.t[1] += (-ry * dx + fy * dy) * k; }
     st.dirty = true;
@@ -5105,6 +5106,12 @@ function createInteriorView3D(host, deps) {
   }
   cv.addEventListener('wheel', e => {
     e.preventDefault();
+    if (st.fly) {   // freecam: the wheel moves you toward the mouse (or back); it never changes the speed
+      const r = cv.getBoundingClientRect(); surfaceHit(e.clientX - r.left, e.clientY - r.top, true);
+      const step = -Math.sign(e.deltaY) * Math.max(20, st.flySp * 12) * (st.keys.has('shift') ? 3 : 1), c = st.cam;
+      for (let k = 0; k < 3; k++) c.t[k] += lastDir[k] * step;
+      st.dirty = true; return;
+    }
     const c = st.cam, old = c.d, nd = Math.max(8, Math.min(60000, old * Math.exp(e.deltaY * 0.0012)));
     // zoom toward whatever is under the mouse (wall, object, floor), in all three directions, so you can get right up to it
     if (nd < old) { const r = cv.getBoundingClientRect(), hit = surfaceHit(e.clientX - r.left, e.clientY - r.top); if (hit) { const f = 1 - nd / old; for (let k = 0; k < 3; k++) if (isFinite(hit[k])) c.t[k] += (hit[k] - c.t[k]) * f; } }
@@ -5116,6 +5123,8 @@ function createInteriorView3D(host, deps) {
     if ('wasdqe'.includes(k) && k.length === 1 || k === 'space' || k === 'shift' || k === 'control') { st.keys.add(k); if (k !== 'shift' && k !== 'control') e.preventDefault(); }
     if (k === 'h' && !e.ctrlKey) setClean(!st.clean);
     else if (k === 'c' && !e.ctrlKey) centerView();
+    else if (k === 'f' && !e.ctrlKey) setFly(!st.fly);
+    else if (st.fly && (k === 'pageup' || k === 'pagedown')) { setSpeed(st.flySp * (k === 'pageup' ? 1.4 : 1 / 1.4)); e.preventDefault(); }
   });
   addEventListener('keyup', e => st.keys.delete(e.key === ' ' ? 'space' : e.key.toLowerCase()));
   addEventListener('blur', () => st.keys.clear());
@@ -5124,20 +5133,41 @@ function createInteriorView3D(host, deps) {
   /* freecam: the camera itself moves, like flying through the interior; orbit: it turns around a point */
   // The camera is always the freecam. Anything that frames a view (open, centre, focus) sets an orbit-style
   // target + distance first; toFly() then keeps that eye point and turns it into the freecam.
+  const FLY_D = 40;   // in freecam the turning point sits just in front of the eye, so turning = looking around
+  const camEye = c => [c.t[0] + c.d * Math.cos(c.pitch) * Math.cos(c.yaw), c.t[1] + c.d * Math.cos(c.pitch) * Math.sin(c.yaw), c.t[2] + c.d * Math.sin(c.pitch)];
+  function aimFrom(e) { const c = st.cam; c.t = [e[0] - c.d * Math.cos(c.pitch) * Math.cos(c.yaw), e[1] - c.d * Math.cos(c.pitch) * Math.sin(c.yaw), e[2] - c.d * Math.sin(c.pitch)]; }
   function toFly() {
-    // the camera works like Terrain Inspector's: it turns around a point (orbit); framing a view only sets that point and the distance
-    st.fly = false; st.dirty = true;
+    // in freecam, a framed view (open, centre, focus) keeps its eye point and becomes the flying camera; in orbit nothing changes
+    if (st.fly) { const c = st.cam, e = camEye(c); c.d = FLY_D; aimFrom(e); }
+    st.dirty = true;
   }
+  function setFly(on) {
+    const c = st.cam;
+    if (on && !st.fly) { st.fly = true; toFly(); }
+    else if (!on && st.fly) { st.fly = false; const e = camEye(c), nd = 700; c.d = nd; aimFrom(e); }   // back to orbit: turn around a point a little in front of you
+    q('.i3-fly').classList.toggle('on', st.fly); q('.i3-speed').style.display = st.fly ? '' : 'none';
+    q('.i3-help').textContent = st.fly ? HELP_FLY : HELP_ORBIT;
+    try { localStorage.setItem('iinsp-fly', st.fly ? '1' : '0'); } catch (e) {}
+    if (st.fly) flyHint(); else { const h = q('.i3-flyhint'); if (h) h.style.display = 'none'; }
+    st.dirty = true;
+  }
+  q('.i3-fly').onclick = () => setFly(!st.fly);
   // flying speed: its own control, never mixed with the wheel (which moves you)
   const spdFrom = v => Math.round(2 * Math.pow(200, v / 100)), spdTo = sp => Math.round(Math.log(sp / 2) / Math.log(200) * 100);
   function setSpeed(sp) { st.flySp = Math.max(2, Math.min(400, sp)); const r = q('.i3-spd'); if (r) r.value = spdTo(st.flySp); const t = q('.i3-spdv'); if (t) t.textContent = Math.round(st.flySp); flyHint(); }
+  const HELP_ORBIT = 'Drag: turn · Right-drag or Shift+drag: slide · Wheel: zoom toward the mouse · W A S D: move · 🎥 or F: freecam · Click an object: what it is and who changed it · C: back to the whole interior · H: hide everything · ⛶ full screen';
+  const HELP_FLY = 'Freecam · Drag: look around · W A S D: fly · Space / Q: up and down · Shift: faster · Wheel: forward / back · Page Up / Down or 🏃: speed · 🎥 or F: orbit camera · Click an object: what it is · C: back to the whole interior';
+  q('.i3-help').textContent = HELP_ORBIT;
+  setSpeed(spdFrom(38));
+  try { if (localStorage.getItem('iinsp-fly') === '1') setTimeout(() => setFly(true), 0); } catch (e) {}
   q('.i3-spd').addEventListener('input', e => { setSpeed(spdFrom(Number(e.target.value))); });
   ['pointerdown', 'wheel', 'mousedown'].forEach(ev => q('.i3-speed').addEventListener(ev, e => e.stopPropagation()));
   let hintT = null;
   function flyHint() {
     const h = q('.i3-flyhint'); if (!h) return;
-    h.style.display = 'none';
-    h.textContent = `W A S D move · Space / Q up and down · Shift faster · drag to look · right-drag slide · wheel: fly to the mouse · speed: the 🏃 slider or Page Up / Page Down`;
+    if (!st.fly) { h.style.display = 'none'; return; }
+    h.style.display = '';
+    h.textContent = `Freecam · W A S D move · Space / Q up and down · Shift faster · drag to look · right-drag slide · wheel: forward / back · speed ${Math.round(st.flySp)}: the 🏃 slider or Page Up / Page Down · 🎥 or F: back to orbit`;
     h.classList.remove('dim'); clearTimeout(hintT); hintT = setTimeout(() => h.classList.add('dim'), 2500);
   }
   function setClean(on) { st.clean = on; host.classList.toggle('clean', on); q('.i3-clean').classList.toggle('on', on); st.dirty = true; }
@@ -5161,7 +5191,7 @@ function createInteriorView3D(host, deps) {
       SVG(ROOM + `<rect x="196" y="78" width="40" height="34" fill="#10141b" stroke="#ff5a4d" stroke-width="2" stroke-dasharray="5 3"/>` + `<rect x="150" y="14" width="140" height="26" rx="7" fill="#14171d" stroke="#ff5a4d"/><circle cx="165" cy="27" r="8" fill="#ff5a4d"/>${TX(161, 31, '!', 'fill="#fff" font-size="11" font-weight="700"')}${TX(178, 31, 'Deleted navmesh', 'fill="#fff" font-size="12" font-weight="600"')}`)],
     ['The problems list', `<p>On the right: <b>Can crash</b> (red) and <b>In game</b> (orange), only what you'd notice playing. Click one and the 3D view takes you there, with the objects involved outlined.</p><p>"Show everything" brings back the full list for mod authors (mods overriding each other, settings…).</p>`,
       SVG(`<rect x="20" y="20" width="280" height="170" rx="8" fill="#14171d" stroke="#3b4252"/>` + [['Can crash', '#d9473c', 'Deleted navmesh'], ['In game', '#e08a3c', 'Shadow lights over the limit'], ['In game', '#e08a3c', 'Object blocks a passage']].map((r, i) => `<rect x="34" y="${36 + i * 48}" width="252" height="38" rx="6" fill="#1b1f27" stroke="${i === 1 ? '#ffb84d' : '#2c313c'}"/><rect x="44" y="${47 + i * 48}" width="66" height="16" rx="4" fill="${r[1]}"/>${TX(50, 59 + i * 48, r[0], 'fill="#fff" font-size="10.5" font-weight="700"')}${TX(118, 60 + i * 48, r[2], 'fill="#e6e9ef" font-size="12"')}`).join(''))],
-    ['Moving around', `<p>The camera works like in Terrain Inspector: ${K('Drag')} to turn around what you're looking at, ${K('Wheel')} to zoom toward the spot under the mouse (as close as you like), ${K('Right drag')} or ${K('Shift')} + drag to slide, ${K('W')} ${K('A')} ${K('S')} ${K('D')} to move across the floor.</p><p>${K('⌖')} or ${K('C')} brings you back above the whole interior; <b>Top view</b> and <b>Angled</b> frame it from above or at an angle. Click any object to see what it is and which mods changed it.</p>`,
+    ['Moving around', `<p>The camera works like in Terrain Inspector: ${K('Drag')} to turn around what you're looking at, ${K('Wheel')} to zoom toward the spot under the mouse (as close as you like), ${K('Right drag')} or ${K('Shift')} + drag to slide, ${K('W')} ${K('A')} ${K('S')} ${K('D')} to move across the floor.</p><p>${K('🎥')} at the bottom right (or ${K('F')}) switches to the <b>freecam</b> to roam around: ${K('Drag')} to look, ${K('W')} ${K('A')} ${K('S')} ${K('D')} to fly where you look, ${K('Space')} / ${K('Q')} up and down, ${K('Shift')} faster, ${K('Wheel')} forward or back. Speed has its own 🏃 slider (or ${K('Page Up')} / ${K('Page Down')}), so the wheel never changes it. Press ${K('🎥')} again to go back.</p><p>${K('⌖')} or ${K('C')} brings you back above the whole interior; <b>Top view</b> and <b>Angled</b> frame it from above or at an angle. Click any object to see what it is and which mods changed it.</p>`,
       SVG(ROOM + [['W', 140, 120], ['A', 104, 156], ['S', 140, 156], ['D', 176, 156]].map(([k, x, y]) => `<rect x="${x}" y="${y}" width="32" height="30" rx="6" fill="#2a3140" stroke="#ffb84d"/>${TX(x + 11, y + 20, k, 'fill="#ffd98a" font-size="14" font-weight="800"')}`).join('') + BT(18, 16, 68, '⌖  Center', '#3a2c10', '#ffb84d', '#ffd98a'))],
     ['Compare and walk', `<p>${K('⇆ Compare')} splits the picture: one version of the interior on each side of the line, drag the round handle to slide between them. Pick any two: your load order, the original game, only one overhaul (as its author made it) or your setup without a mod. Great to choose between two interior mods before installing.</p><p>${K('🚶 Walk test')}: click where an NPC starts and where it should go. The tool walks the navmesh like an NPC: you see the route, or where the floor is cut and no route exists.</p>`,
       SVG(ROOM + `<rect x="0" y="0" width="160" height="200" fill="#4fb3e8" opacity=".12"/><path d="M160 0v200" stroke="#ffb84d" stroke-width="3"/><circle cx="160" cy="100" r="16" fill="#ffb84d"/>${TX(151, 105, '⇆', 'fill="#1b1206" font-size="14" font-weight="800"')}<path d="M60 170 L120 140 L210 150 L260 120" stroke="#4fb3e8" stroke-width="4" fill="none" stroke-dasharray="8 6"/>`)],
@@ -7242,7 +7272,7 @@ function problemsHtml() {
   const head = viewLine() + `<div class="sumrow">${[3, 2, 1].filter(s => S.expert || counts[s]).map(s => `<label class="sumchip s${s} ${S.fSev.has(s) ? 'on' : ''}"><input type="checkbox" data-sev="${s}" ${S.fSev.has(s) ? 'checked' : ''}><b>${counts[s]}</b> ${S.expert ? (s === 3 ? 'serious' : s === 2 ? (counts[s] === 1 ? 'problem' : 'problems') : 'to check') : (s === 3 ? 'can crash' : 'visible in game')}</label>`).join('')}</div>
 
     ${S.expert || S.probs.length > 12 ? `<div class="cats">${Object.entries(CATS).filter(([k]) => S.expert || k === 'all' || S.probs.some(p => (KINDS[p.kind] || [, ''])[1] === k)).map(([k, t]) => `<button class="small ${S.fCat === k ? 'on' : ''}" data-cat="${k}">${t}</button>`).join('')}</div>` + filterBar('problems') : `<div class="fbar">${whereSelects()}</div>`}`;
-  const legend = `<details class="set"><summary>What the colours mean · how this was checked</summary><p><b style="color:${SEVC[3]}">Serious</b>: likely to crash the game or break something (deleted navmesh or door, NPCs unable to path).<br><b style="color:${SEVC[2]}">Problem</b>: likely visible in game (NPCs stuck, lost changes between mods).<br><b style="color:${SEVC[1]}">Check</b>: worth a look, often harmless.</p>
+  const legend = fixAllBar() + `<details class="set"><summary>What the colours mean · how this was checked</summary><p><b style="color:${SEVC[3]}">Serious</b>: likely to crash the game or break something (deleted navmesh or door, NPCs unable to path).<br><b style="color:${SEVC[2]}">Problem</b>: likely visible in game (NPCs stuck, lost changes between mods).<br><b style="color:${SEVC[1]}">Check</b>: worth a look, often harmless.</p>
     <p class="muted">Only interiors that your mods change are checked (${S.modded.length}). Before judging, the tool measured the original game's own interiors: ${Math.round(cal.doorRate * 100)}% of its load doors are linked to the navmesh${cal.doorCheck ? '' : ' (too few to judge doors: that check is off)'}, ${(cal.overlapRate * 100).toFixed(1)}% of its interiors have navmeshes on top of each other${cal.overlapCheck ? '' : ' (too many: that check is off)'}; objects the game itself places over navmesh (arches, rugs, ladders…) are never flagged.</p></details>`;
   if (!list.length) return head + legend + `<div class="empty">${S.probs.length ? 'Nothing matches these filters.' : 'No real problems found in the interiors your mods change.'}</div>`;
   const shown = list.slice(0, 400);
@@ -7985,15 +8015,57 @@ function holeRefs(p) {
   return out;
 }
 /** What a fix would change: {refs: Map ref -> plugin whose version to use, navs: Map nav -> plugin}. q: chosen plugin (navmesh rivals). */
-function fixPlan(p, q) {
-  const V = S.view, refs = new Map(), navs = new Map(); if (!V || V.key !== p.cell) return null;
-  const M = V.M;
+function fixPlan(p, q, M) {
+  const V = S.view, refs = new Map(), navs = new Map();
+  if (!M) { if (!V || V.key !== p.cell) return null; M = V.M; }
   if (p.kind === 'hole' || p.kind === 'wallLost') for (const r of holeRefs(p)) refs.set(r.ref, r.p);
   else if (p.kind === 'navRival') { for (const k of navTargets(p)) { const N = M.navs.get(k); if (N && N.vers.some(v => v.p === q && goodNav(v)) && q !== N.win.p) navs.set(k, q); } }
   else if (p.kind === 'navDeleted') { const N = M.navs.get(p.nav), alt = N && lastGoodBefore(N, N.vers.findIndex(v => v.del)); if (alt) navs.set(N.key, alt.p); }
   else if (p.kind === 'noNavmesh') for (const r of removedNavs(M)) navs.set(r.N.key, r.alt.p);
   return refs.size || navs.size ? { refs, navs } : null;
 }
+/* ---- "Fix all": the ★ recommended fix of every problem that has one, in one click (like Terrain Inspector's Tick all) ---- */
+/** Problems that have a fix the tool can recommend without asking (navRival only when one other version clearly fits). */
+const autoFixable = p => (p.kind === 'navDeleted' || (p.kind === 'noNavmesh' && /removed/i.test(p.title)) || (p.kind === 'navRival' && p.sev >= 3 && p.plugins.length === 2));
+/** The ★ fix of a problem, from its interior's data (no need to open it). */
+function recPlan(p, M) {
+  if (p.kind === 'navRival') { const pl = fixPlan(p, p.plugins[1], M); return pl; }
+  if (p.kind !== 'navDeleted') return fixPlan(p, null, M);
+  const pl = fixPlan(p, null, M); if (!pl) return null;
+  const N = M.navs.get(p.nav), alt = N && N.vers.find(v => v.p === [...pl.navs.values()][0]); if (!alt) return pl;
+  const live = [...M.navs.values()].filter(X => X !== N && goodNav(X.win));
+  const ov = IIC.overlaps(S.ix, [...live, N], X => X === N ? alt.nv : X.win.nv).filter(o => o.a === N.key || o.b === N.key);
+  return ov.length ? Object.assign(pl, { park: true }) : pl;   // its floor is now covered by another navmesh: park it, as the panel recommends
+}
+const allFixKept = () => { const L = S.probs.filter(autoFixable); return L.length > 0 && S.autoFix && L.every(p => S.autoFix.has(p.id) && planKept(S.autoFix.get(p.id))); };
+function fixAllBar() {
+  const n = S.probs.filter(autoFixable).length; if (!n) return '';
+  return allFixKept()
+    ? `<div class="fixall"><button class="small" data-fixall="0">✕ Untick all</button> <span class="muted">${n} recommended fix${n > 1 ? 'es are' : ' is'} in the patch basket.</span></div>`
+    : `<div class="fixall"><button class="primary small" data-fixall="1">🛠 Fix all ${n}</button> <span class="muted">Puts the ★ recommended fix of every navmesh problem in the patch basket. Problems that need your judgment are left to you.</span></div>`;
+}
+async function fixAll(on) {
+  if (!S.autoFix) S.autoFix = new Map();
+  const L = S.probs.filter(autoFixable);
+  if (!on) { for (const p of L) { const pl = S.autoFix.get(p.id); if (!pl) continue; for (const k of pl.refs.keys()) S.refFix.delete(k); for (const k of pl.navs.keys()) S.navCh.delete(k); S.autoFix.delete(p.id); } basketChanged(); renderPane(); return; }
+  let done_ = 0, skipped = 0;
+  for (const p of L) {
+    await busy('Fixing everything', cellLabel(p.cell), done_ / L.length);
+    try {
+      const M = await getModel(p.cell), pl = M && recPlan(p, M);
+      if (!pl) { skipped++; continue; }
+      for (const [k, v] of pl.refs) S.refFix.set(k, { cell: p.cell, p: v });
+      for (const [k, v] of pl.navs) S.navCh.set(k, { cell: p.cell, p: v, park: !!pl.park });
+      S.autoFix.set(p.id, pl);
+    } catch (e) { console.error(e); skipped++; }
+    done_++;
+    if (done_ % 8 === 0) await new Promise(r => setTimeout(r, 0));
+  }
+  done(); basketChanged(); renderPane();
+  if (S.view) refreshFixView();
+  if (skipped) alert(`${L.length - skipped} fixes put in the patch basket. ${skipped} couldn't be worked out automatically: open ${skipped > 1 ? 'them' : 'it'} to choose.`);
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-fixall]'); if (b) { e.preventDefault(); e.stopPropagation(); fixAll(b.dataset.fixall === '1'); } }, true);
 const planKept = pl => pl && [...pl.refs].every(([k, q]) => S.refFix.has(k) && S.refFix.get(k).p === q) && [...pl.navs].every(([k, q]) => S.navCh.has(k) && S.navCh.get(k).p === q && !!S.navCh.get(k).park === !!pl.park);
 const planPreviewed = (p, pl) => S.preview && S.preview.pid === p.id && pl && (pl.park ? S.preview.mode === 'park' : S.preview.mode !== 'park' && [...pl.navs.values()].every(q => [...S.preview.navs.values()].includes(q)));
 function fixButtons(p, pl, label) {
@@ -8450,8 +8522,9 @@ const V3 = window.createInteriorView3D ? createInteriorView3D($('#view3d'), {
   shapeNrm: (it, sh) => { if (!it.b || !it.b.mods) return (sh.texs && sh.texs[1]) || ''; return IIP.shapeTextures(S.ix, it.b, sh).tex[1] || (sh.texs && sh.texs[1]) || ''; },
   lighting: (van, v, parts) => { if (!S.view || !S.view.light) return null; const V = v || S.view;
     const plus = list => parts ? list.concat(meshLights(V)) : list;   // ENB Light / CS particle lights: candles, fires, lanterns light up by themselves
-    if (V.world) { const vw = van || V.vanWorld; return { cell: (vw ? S.view.lightVan : V.light) || S.view.light, lights: plus(viewLights(V, false, vw)) }; }   // a compared setup: its own lighting settings and bulbs, rendered the way your Look does
-    return van && S.view.lightVan ? { cell: S.view.lightVan, lights: viewLights(S.view, true), van: true } : { cell: S.view.light, lights: plus(viewLights(S.view)) }; },
+    // one rule for every view (your load order, either side of a comparison): the bulbs sit on the objects actually shown, where the
+    // mods put them; the Vanilla look only takes the original game's light values and lighting settings, never its old positions
+    const vw = van || V.vanWorld; return { cell: (vw ? S.view.lightVan : V.light) || S.view.light, lights: plus(viewLights(V, false, vw)), van: !!vw }; },
   compareWorlds, compareView,
   onLook: v => { try { localStorage.setItem('iinsp-look', v); } catch (e) {} },
   shapeTex: (it, sh) => { if (!it.b || !it.b.mods) return sh.tex; const t = IIP.shapeTextures(S.ix, it.b, sh).tex[0]; return t || sh.tex; },
